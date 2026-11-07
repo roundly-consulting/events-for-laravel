@@ -26,7 +26,7 @@ read in each event's own timezone.
 
 ## Installation
 
-Requires PHP 8.4, Laravel 12 or 13, MySQL 8 or PostgreSQL, and the `bcmath`, `fileinfo`, `phar` and `zlib`
+Requires PHP 8.4, Laravel 13, MySQL 8 or PostgreSQL, and the `bcmath`, `fileinfo`, `phar` and `zlib`
 extensions (plus `gd` or `imagick` for poster variants).
 
 ```bash
