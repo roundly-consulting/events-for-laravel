@@ -10,8 +10,9 @@ use RoundlyConsulting\Events\Support\EventModels;
 use Throwable;
 
 /**
- * Geocodes venues from their address: the ones without coordinates (`--missing`, the default),
- * one venue (`--venue=`), or all of them again (`--force`).
+ * Geocodes venues from their address: the ones without coordinates (the default), one venue
+ * (`--venue=`), or all of them again (`--force`). `--missing` keeps even `--force` and `--venue`
+ * to venues without coordinates.
  */
 final class GeocodeCommand extends Command
 {
@@ -24,10 +25,13 @@ final class GeocodeCommand extends Command
         $force = $this->option('force') === true;
         $query = EventModels::venue()::query()->orderBy('id');
         $venue = $this->option('venue');
+        $one = is_string($venue) && $venue !== '';
 
-        if (is_string($venue) && $venue !== '') {
+        if ($one) {
             $query->whereKey((int) $venue);
-        } elseif (! $force) {
+        }
+
+        if ($this->option('missing') === true || (! $one && ! $force)) {
             $query->where(static fn ($missing) => $missing->whereNull('latitude')->orWhereNull('longitude'));
         }
 

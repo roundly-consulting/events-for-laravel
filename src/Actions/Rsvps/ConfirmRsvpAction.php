@@ -12,6 +12,7 @@ use RoundlyConsulting\Events\Enums\EventPhase;
 use RoundlyConsulting\Events\Enums\RsvpStatus;
 use RoundlyConsulting\Events\Exceptions\InvalidRsvpTransitionException;
 use RoundlyConsulting\Events\Exceptions\RsvpClosedException;
+use RoundlyConsulting\Events\Exceptions\RsvpHoldExpiredException;
 use RoundlyConsulting\Events\Exceptions\RsvpNotFoundException;
 use RoundlyConsulting\Events\Models\Event;
 use RoundlyConsulting\Events\Models\Rsvp;
@@ -55,6 +56,11 @@ final readonly class ConfirmRsvpAction
                 }
 
                 return $rsvp;
+            }
+
+            // A lapsed hold whose ticket type was deleted since can't come back: refund it.
+            if ($rsvp->status === RsvpStatus::Expired && $tierId !== null && $book->tier($tierId) === null) {
+                throw RsvpHoldExpiredException::expired();
             }
 
             if ($rsvp->status === RsvpStatus::Expired && ! $book->fits($rsvp->partySize(), $tierId)) {

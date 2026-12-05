@@ -3,10 +3,13 @@
 declare(strict_types=1);
 
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Notifications\SendQueuedNotifications;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event as EventBus;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
+use RoundlyConsulting\Events\Enums\EventPhase;
 use RoundlyConsulting\Events\Enums\InvitationStatus;
 use RoundlyConsulting\Events\Enums\RsvpResponse;
 use RoundlyConsulting\Events\Enums\RsvpStatus;
@@ -90,6 +93,24 @@ test('invitations_sent_on_a_draft_reach_the_invitee_on_publish', function (): vo
     expect(fn () => Events::invitations()->accept((string) $first->plainToken, by: $guest))->toThrow(InvalidInvitationException::class)
         ->and(Events::invitations()->accept((string) $sent?->data['token'], by: $guest)->status)->toBe(RsvpStatus::Going);
 });
+
+test('a_failing_notice_listener_after_the_commit_does_not_fail_the_publish', function (): void {
+    $draft = townHall(publish: false);
+    Events::for($draft)->invitations()->send(User::factory()->create());
+    // Publishing sends the draft invitations after the commit, and that send fails.
+    DB::statement("create trigger refuse_tokens before update on event_invitations begin select raise(abort, 'disk full'); end");
+    $reported = [];
+    app(ExceptionHandler::class)->reportable(function (Throwable $error) use (&$reported): bool {
+        $reported[] = $error->getMessage();
+
+        return false;
+    });
+
+    Events::for($draft)->publish();
+
+    expect($draft->fresh()?->phase)->toBe(EventPhase::Scheduled)
+        ->and(implode(' ', $reported))->toContain('disk full');
+})->skip(fn (): bool => DB::connection()->getDriverName() !== 'sqlite', 'an SQLite trigger');
 
 test('a_revocation_racing_an_answer_stays_revoked', function (): void {
     $event = townHall();

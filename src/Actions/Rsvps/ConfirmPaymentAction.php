@@ -24,8 +24,8 @@ use RoundlyConsulting\Events\Support\SeatBook;
  * code is issued). Idempotent: a repeat on a going RSVP changes nothing.
  *
  * A late payment (the hold lapsed) takes a free seat again — only before the event starts, since
- * RSVPs freeze at the start — else `RsvpHoldExpiredException` (no seat; as for an attendee who
- * declined while held, who is never put back) or `RsvpClosedException` (from the start on, and on
+ * RSVPs freeze at the start — else `RsvpHoldExpiredException` (no seat, or its ticket type was
+ * deleted since; as for an attendee who declined while held, who is never put back) or `RsvpClosedException` (from the start on, and on
  * a completed event). An unknown reference, or one a newer hold replaced, is
  * `RsvpNotFoundException`; a cancelled event is `RsvpClosedException`. In each of those cases,
  * refund the payment. A postponed event still confirms: the seat existed.
@@ -73,7 +73,8 @@ final readonly class ConfirmPaymentAction
 
             $confirmed = match ($rsvp->status) {
                 RsvpStatus::Held => $this->seats->execute($book, $rsvp, RsvpStatus::Going, $rsvp->guests, $tierId, paid: true),
-                RsvpStatus::Expired => $book->fits($rsvp->partySize(), $tierId)
+                // A ticket type deleted since the hold lapsed sells no seat: refund it.
+                RsvpStatus::Expired => ($tierId === null || $book->tier($tierId) !== null) && $book->fits($rsvp->partySize(), $tierId)
                     ? $this->seats->execute($book, $rsvp, RsvpStatus::Going, $rsvp->guests, $tierId, late: true, paid: true)
                     : throw RsvpHoldExpiredException::expired(),
                 default => throw RsvpHoldExpiredException::expired(),

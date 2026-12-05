@@ -6,6 +6,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project
 
 ## Unreleased
 
+### Fixed
+
+- A failing notice listener after the commit is reported instead of failing the committed write.
+- A late payment for a hold whose ticket type was deleted since is refused (`hold_expired`).
+- `events:geocode --missing` keeps `--force` and `--venue` to venues without coordinates.
+
 ## 2.0.0 - 2026-11-07
 
 ### Changed

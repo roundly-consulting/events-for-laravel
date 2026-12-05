@@ -87,6 +87,25 @@ it('geocodes venues from the command line', function (): void {
     expect($located->fresh()?->coordinates?->latitude)->toBe(48.1);
 });
 
+it('keeps a forced geocode to venues without coordinates when asked for the missing ones', function (): void {
+    $missing = Venue::factory()->withoutCoordinates()->create();
+    $located = Venue::factory()->create(['latitude' => 1.0, 'longitude' => 1.0]);
+    app()->instance(GeolocationManager::class, new class(app()) extends GeolocationManager
+    {
+        public function locateAddress(string $address): ?Location
+        {
+            return new Location('Somewhere', 'Street', 'Bratislava', 'SK', 48.1, 17.1, GeolocationType::Geolocation);
+        }
+    });
+
+    expect(Artisan::call('events:geocode', ['--force' => true, '--missing' => true, '--chunk' => '1']))->toBe(0);
+    expect($missing->fresh()?->coordinates?->latitude)->toBe(48.1)
+        ->and($located->fresh()?->coordinates?->latitude)->toBe(1.0);
+
+    expect(Artisan::call('events:geocode', ['--venue' => (string) $located->getKey(), '--force' => true, '--missing' => true]))->toBe(0);
+    expect($located->fresh()?->coordinates?->latitude)->toBe(1.0);
+});
+
 it('reports a healthy installation', function (): void {
     config()->set('events.urls.event', 'https://example.com/events/{uuid}');
 

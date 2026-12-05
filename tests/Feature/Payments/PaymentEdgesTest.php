@@ -11,6 +11,7 @@ use RoundlyConsulting\Events\Enums\RsvpStatus;
 use RoundlyConsulting\Events\Events\RsvpCancelled;
 use RoundlyConsulting\Events\Events\RsvpChanged;
 use RoundlyConsulting\Events\Exceptions\RsvpClosedException;
+use RoundlyConsulting\Events\Exceptions\RsvpHoldExpiredException;
 use RoundlyConsulting\Events\Exceptions\RsvpNotFoundException;
 use RoundlyConsulting\Events\Facades\Events;
 use RoundlyConsulting\Events\Models\Event;
@@ -78,6 +79,20 @@ test('a_paid_seat_keeps_its_payment', function (): void {
 
     expect($paid->payment_reference)->toBe($held->payment_reference)->and($paid->amount?->toDecimal())->toBe('15.00');
     EventBus::assertDispatched(RsvpCancelled::class, static fn (RsvpCancelled $cancelled): bool => $cancelled->wasPaid);
+});
+
+test('a_late_payment_for_a_deleted_ticket_type_is_refused', function (): void {
+    $event = supporterEvent();
+    $user = User::factory()->create();
+    $held = Events::for($event)->rsvp($user)->going(tier: 'supporter');
+
+    Scenarios::freeze('2027-01-01 12:40:00');                      // the hold lapses before the start
+    Events::sweep();
+    Events::for($event)->tiers()->remove('supporter');
+
+    expect(fn () => Events::rsvps()->confirmPayment((string) $held->payment_reference))->toThrow(RsvpHoldExpiredException::class)
+        ->and(fn () => Events::for($event)->attendees()->confirm($user))->toThrow(RsvpHoldExpiredException::class)
+        ->and($held->fresh()?->status)->toBe(RsvpStatus::Expired);
 });
 
 test('holds_end_at_the_rescheduled_start', function (): void {
